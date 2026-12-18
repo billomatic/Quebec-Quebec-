@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The page can't send anything anywhere: fetch, XHR, sockets, outside images and fonts are all blocked.
+     The only files it may load are its own app files (offline worker, manifest, icon) from the same address. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Billing">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#2f6f73">
+<title>Billing Cards</title>
+<style>
+:root{--teal:#2f6f73;--teal2:#e6f1f1;--bg:#f3f6f6;--card:#fff;--ink:#1d2526;--mut:#68777a;--line:#dbe3e4;--ok:#1e8e4e;--okbg:#e5f5ec;--bad:#c0392b;--badbg:#fdecea}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--teal);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}
+.daterow{display:flex;align-items:center;gap:8px}
+.daterow[hidden],.htitle[hidden]{display:none}
+.htitle{text-align:center;font-weight:700;font-size:18px;line-height:42px}
+.htitle small{color:#fff;opacity:.8;font-weight:400;font-size:13px}
+.daterow button{background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:10px;font-size:20px;width:42px;height:42px}
+.daterow .mid{flex:1;text-align:center}
+.daterow .big{font-weight:700;font-size:18px}
+.daterow input{background:transparent;color:#fff;border:0;font:inherit;font-size:13px;opacity:.85;text-align:center}
+.daterow .todaybtn{font-size:13px;width:auto;padding:0 10px}
+main{padding:12px 12px calc(90px + env(safe-area-inset-bottom))}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:10px 0 12px;font-size:13px;color:var(--mut)}
+nav button b{display:block;font-size:20px;line-height:1.2}
+nav button.on{color:var(--teal);font-weight:600}
+.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;margin-left:2px}
+input,select{font:inherit;font-size:16px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid var(--teal);border-color:transparent}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:inherit;font-weight:600;background:var(--teal);color:#fff;margin-top:12px}
+.btn.sec{background:var(--teal2);color:var(--teal)}
+.btn.danger{background:var(--badbg);color:var(--bad)}
+.btn:disabled{opacity:.45}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.search{margin-bottom:10px}
+.summary{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:14px;margin:2px 2px 8px}
+.card{display:flex;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;font:inherit;color:inherit}
+.card.seen{border-left-color:var(--ok);background:#fbfefc}
+.card .cm{flex:1;min-width:0}
+.card .lbl{font-weight:650;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:13px;color:var(--mut);margin-top:2px}
+.cnt{font-weight:700;color:var(--ok);font-size:15px;padding-left:8px;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:6px;background:var(--teal2);color:var(--teal);font-weight:600}
+.tag.icu{background:#fde9d9;color:#a04a10}.tag.er{background:#fdecea;color:var(--bad)}
+.section{font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:18px 2px 8px}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.act{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.act:first-child{border-top:0}
+.act .t{font-variant-numeric:tabular-nums;font-weight:600;width:46px}
+.act .c{flex:1;min-width:0}
+.act .x{border:0;background:none;color:var(--mut);font-size:20px;padding:4px 8px}
+.issue{color:var(--bad);font-size:12px}
+.empty{color:var(--mut);text-align:center;padding:28px 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:18px;padding:7px 12px;font:inherit;font-size:14px;color:var(--teal);font-weight:600}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+.warn{background:#fff6e0;border:1px solid #f0d58a;color:#7a5a00;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:10px}
+#modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:flex;align-items:flex-end}
+#modal[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 2px;font-size:20px}
+.sheet{padding-top:12px}
+.sheet .section{margin:10px 2px 6px}
+.sheet .box{padding:10px;margin-bottom:8px}
+.sheet .act{padding:6px 0}
+.sheet label{margin:8px 0 3px}
+.sheet .cols{margin-top:8px!important}
+.timerow{align-items:stretch}
+.sheet .cols{gap:8px}
+.sheet .col{flex:2 1 0}
+.sheet .col+.col{flex:1 1 0}
+.actgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 6px}
+.sheet .rad{gap:7px;padding:7px 8px}
+.sheet .act .x{padding:0 8px}
+.timerow input{flex:1 1 auto;min-width:0}
+.timerow .btn{flex:0 0 auto;width:auto;margin:0;padding:10px 14px}
+.timerow .btn[data-a=addact]{padding:10px 18px}
+.sheethead{display:flex;align-items:flex-start;gap:10px}
+.sheethead>div{flex:1;min-width:0}
+.link{border:0;background:none;color:var(--teal);font:inherit;font-weight:600;padding:6px 0}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2526;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
+#toast.show{opacity:1}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.switch input{width:auto;transform:scale(1.4)}
+.cols{display:flex;gap:10px}
+.col{flex:1;min-width:0}
+.col+.col{flex:0 0 42%}
+.colh{font-size:13px;color:var(--mut);margin-bottom:4px}
+.rad{display:flex;align-items:center;gap:10px;margin:0 0 5px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:16px;font-weight:600}
+.rad input{width:20px;height:20px;margin:0;accent-color:var(--teal);flex:0 0 auto}
+.rad:has(input:checked){border-color:var(--teal);background:var(--teal2);color:var(--teal)}
+details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:6px 2px}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <div class="htitle" id="htitle" hidden></div>
+  <div class="daterow" id="daterow">
+    <button data-a="day" data-n="-1" aria-label="Previous day">‹</button>
+    <div class="mid">
+      <div class="big" id="dateBig"></div>
+      <input type="date" id="date" aria-label="Claim date">
+    </div>
+    <button class="todaybtn" data-a="today">Today</button>
+    <button data-a="day" data-n="1" aria-label="Next day">›</button>
+  </div>
+</header>
+<main id="main"></main>
+<nav>
+  <button data-a="tab" data-t="rounds" id="tab-rounds"><b>🗂</b>Patients</button>
+  <button data-a="tab" data-t="acts" id="tab-acts"><b>🧾</b>Acts <span id="pendBadge"></span></button>
+  <button data-a="tab" data-t="more" id="tab-more"><b>⚙︎</b>More</button>
+</nav>
+<div id="modal" hidden></div>
+<div id="toast"></div>
+<input type="file" id="fileJson" accept=".json,application/json" hidden>
+<input type="file" id="fileCsv" accept=".csv,text/csv,text/plain" hidden>
+
+<script>
+"use strict";
+/* ---------- constants (match the billing script) ---------- */
+const KEY='billingCards.v1', PKEY='billingCards.persist';
+const LOCALES={1:'Glen',2:'MGH',3:'Neuro',4:'Lachine'};
+// Sector keys are strings. '1DH' is its own choice in the app but exports as sector 1.
+const SECTOR_LIST=[['1','Clinic (ext)'],['1DH','Day hospital (1)'],['3','Ward'],['16','ICU'],['35','ER']];
+const SECTORS=Object.fromEntries(SECTOR_LIST);
+const SECT_SHORT={'1':'Ext','1DH':'DH','3':'Ward','16':'ICU','35':'ER'};
+const csvSector=s=>String(s)==='1DH'?'1':String(s);
+// Quick-pick act codes per sector, and modifiers (added as code#mod in the CSV)
+const SECTOR_CODES={'1DH':['9170','9162','9164','15761','9363','8331','9418'],'1':['9170','9162','9164','15761','15934'],
+  '3':['9160','9150','9152','15761','9363','8331','9418'],'35':['9108','15761','8331','9418','15361']};
+SECTOR_CODES['16']=SECTOR_CODES['3'];
+const MODS=['SUG','A94','TELA','TT'];
+const modSuffix=mods=>mods.map(m=>'#'+m.toLowerCase()).join('');
+const splitCodes=v=>String(v||'').split(/[\s,;+]+/).map(s=>s.trim()).filter(Boolean);
+const REF_CODES=['9108','9160','9170'];
+const CSV_COLS=['MRN','HIN','Locale','Activity_Sector','HospDate','Claim_Date','Act_Code','Start_Time','Referring_Professional_ID'];
+const HIN_RE=/^[A-Z]{4}\d{8}$/;
+const APP_VERSION='2026-12-17e';
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ymd(new Date());
+function addDays(s,n){const[y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+n));}
+function niceDate(s){const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-CA',{weekday:'short',day:'numeric',month:'short'});}
+function normTime(t){t=String(t??'').trim().replace(/[:hH.\s]/g,'');if(/^\d{1,2}$/.test(t))t=t+'00';if(/^\d{3}$/.test(t))t='0'+t;if(!/^\d{4}$/.test(t))return null;const h=+t.slice(0,2),m=+t.slice(2);return(h>23||m>59)?null:t;}
+const nowTime=()=>{const d=new Date();return pad(d.getHours())+pad(d.getMinutes());};
+const fmtTime=t=>t&&t.length===4?t.slice(0,2)+':'+t.slice(2):t;
+const baseCode=c=>String(c).split('#')[0].trim();
+const needsRef=c=>REF_CODES.includes(baseCode(c));
+const needsHosp=s=>String(s)==='3'||String(s)==='16';
+const validRef=r=>/^1\d*$/.test(String(r||''));
+function normDate(v){v=String(v??'').trim();if(!v)return'';let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return m[3]+'-'+pad(m[1])+'-'+pad(m[2]);return'';}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200);}
+
+/* ---------- storage (only ever this phone's browser) ---------- */
+function blank(){return{v:1,cards:[],acts:[],recent:[]};}
+let persist=true;try{persist=localStorage.getItem(PKEY)!=='0';}catch(e){persist=false;}
+let dirty=false;
+let S=load();
+function normState(d){d=Object.assign(blank(),d);d.cards.forEach(c=>c.sector=String(c.sector));d.acts.forEach(a=>{if(a.snap)a.snap.sector=String(a.snap.sector);});return d;}
+function load(){if(!persist)return blank();try{const r=localStorage.getItem(KEY);return r?normState(JSON.parse(r)):blank();}catch(e){return blank();}}
+function save(){dirty=true;if(!persist)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Could not save on this phone');}}
+
+/* ---------- UI state ---------- */
+let tab='rounds', day=today(), q='', openId=null, confirmFn=null;
+const cardById=id=>S.cards.find(c=>c.id===id);
+const actsFor=(id,d)=>S.acts.filter(a=>a.cardId===id&&a.date===d).sort((a,b)=>a.time.localeCompare(b.time));
+const cardName=c=>c?(c.label||('MRN '+(c.mrn||'?'))):'(deleted card)';
+function snapOf(c){return{mrn:c.mrn||'',hin:c.hin||'',locale:c.locale,sector:c.sector,hosp:needsHosp(c.sector)?(c.hosp||''):''};}
+function sectTag(s){s=String(s);const cls=s==='16'?'icu':s==='35'?'er':'';return`<span class="tag ${cls}">${esc(SECT_SHORT[s]||'?')}${s==='1DH'?'':' '+esc(s)}</span>`;}
+
+function actIssues(a){const p=a.snap||{},i=[];
+  if(!HIN_RE.test(p.hin||''))i.push('HIN missing or not 4 letters + 8 digits');
+  if(!LOCALES[p.locale]||!SECTORS[p.sector])i.push('Locale or sector missing');
+  if(needsHosp(p.sector)&&!p.hosp)i.push('HospDate needed for sector '+p.sector);
+  if(!normTime(a.time))i.push('Bad start time');
+  if(!a.code||/[,\s]/.test(a.code))i.push('Bad act code');
+  if(needsRef(a.code)&&!validRef(a.ref))i.push('Referring ID needed (starts with 1)');
+  return i;}
+
+/* ---------- render ---------- */
+function render(){
+  $('#daterow').hidden=tab!=='rounds';$('#htitle').hidden=tab==='rounds';
+  $('#htitle').innerHTML=tab==='acts'?'Acts <small>· all days</small>':'Settings';
+  $('#date').value=day;
+  $('#dateBig').textContent=(day===today()?'Today · ':'')+niceDate(day);
+  ['rounds','acts','more'].forEach(t=>$('#tab-'+t).classList.toggle('on',t===tab));
+  const pend=S.acts.filter(a=>!a.sent).length;
+  $('#pendBadge').innerHTML=pend?`<span class="badge">${pend}</span>`:'';
+  $('#main').innerHTML=(!persist&&dirty?`<div class="warn">Not saved on this phone. Use <b>More → Save cards file</b> before closing, or today's changes are lost.</div>`:'')+
+    (tab==='rounds'?renderRounds():tab==='acts'?renderActs():renderMore());
+  const s=$('#search');if(s){s.value=q;}
+}
+function matches(c){if(!q)return true;const s=q.toLowerCase();return[c.label,c.mrn,c.hin].some(v=>String(v||'').toLowerCase().includes(s));}
+function renderRounds(){
+  const active=S.cards.filter(c=>!c.archived).sort((a,b)=>cardName(a).localeCompare(cardName(b),undefined,{numeric:true}));
+  const seen=active.filter(c=>actsFor(c.id,day).length).length;
+  let h=`<input id="search" class="search" type="search" placeholder="Search name, bed, MRN, HIN" autocomplete="off">`;
+  h+=`<div class="summary"><span>Seen ${seen} / ${active.length} on ${esc(niceDate(day))}</span><button class="link" data-a="newcard">+ New card</button></div>`;
+  return h+`<div id="cardList">${renderCardList()}</div>`;}
+function renderCardList(){
+  const active=S.cards.filter(c=>!c.archived).sort((a,b)=>cardName(a).localeCompare(cardName(b),undefined,{numeric:true}));
+  const arch=S.cards.filter(c=>c.archived&&matches(c));
+  let h='';
+  const list=active.filter(matches);
+  if(!active.length)h+=`<div class="empty">No billing cards yet.<br>Tap <b>+ New card</b> for each patient, or import an old CSV under <b>More</b>.</div>`;
+  else if(!list.length)h+=`<div class="empty">No match.</div>`;
+  list.forEach(c=>{const n=actsFor(c.id,day).length;
+    h+=`<button class="card ${n?'seen':''}" data-a="open" data-id="${c.id}"><div class="cm"><div class="lbl">${esc(cardName(c))}</div>
+    <div class="meta">${sectTag(c.sector)} ${esc(LOCALES[c.locale]||'')}${c.mrn?' · MRN '+esc(c.mrn):''}${needsHosp(c.sector)&&c.hosp?' · adm '+esc(c.hosp):''}</div></div>
+    <div class="cnt">${n?'✓ '+n:''}</div></button>`;});
+  if(arch.length){h+=`<details><summary>Discharged cards (${arch.length})</summary>`;
+    arch.forEach(c=>{h+=`<button class="card" data-a="editcard" data-id="${c.id}" style="opacity:.7"><div class="cm"><div class="lbl">${esc(cardName(c))}</div><div class="meta">${sectTag(c.sector)} ${c.mrn?'MRN '+esc(c.mrn):''} · tap to restore or delete</div></div></button>`;});
+    h+=`</details>`;}
+  return h;}
+function actRow(a,showName){const iss=actIssues(a);const c=cardById(a.cardId);
+  return`<div class="act"><div class="t">${esc(fmtTime(a.time))}</div><div class="c"><b>${esc(a.code)}</b>${showName?' · '+esc(cardName(c)):''}
+  ${needsRef(a.code)?`<div class="meta">Ref ${esc(a.ref||'—')}</div>`:''}${iss.length?`<div class="issue">⚠ ${esc(iss.join(' · '))}</div>`:''}</div>
+  <button class="x" data-a="delact" data-id="${a.id}" aria-label="Delete act">×</button></div>`;}
+function renderActs(){
+  const pend=S.acts.filter(a=>!a.sent).sort((a,b)=>a.date.localeCompare(b.date)||cardName(cardById(a.cardId)).localeCompare(cardName(cardById(b.cardId)))||a.time.localeCompare(b.time));
+  const sent=S.acts.filter(a=>a.sent);
+  const bad=pend.filter(a=>actIssues(a).length).length;
+  let h=`<div class="hint" style="margin:2px 2px 0">Export always includes every act not exported yet, from all days.</div><div class="section">Not exported yet (${pend.length})</div>`;
+  if(!pend.length)h+=`<div class="empty">Nothing waiting. Acts you add on patient cards show up here.</div>`;
+  let cur='';pend.forEach(a=>{if(a.date!==cur){if(cur)h+=`</div>`;cur=a.date;h+=`<div class="section" style="margin-top:10px;text-transform:none">${esc(niceDate(a.date))} <small>(${esc(a.date)})</small></div><div class="box">`;}h+=actRow(a,true);});
+  if(cur)h+=`</div>`;
+  if(pend.length){
+    if(bad)h+=`<div class="warn">${bad} act(s) need fixing before export (the script would stop on them). Edit the card or delete and re-add the act.</div>`;
+    h+=`<button class="btn" data-a="export" ${bad?'disabled':''}>Export billing_data.csv (${pend.length} act${pend.length>1?'s':''})</button>
+    <div class="hint" style="text-align:center">On iPhone, choose <b>Save to Files</b> → your MSSS OneDrive folder.</div>`;}
+  if(sent.length){h+=`<div class="section">Already exported (${sent.length})</div><div class="box"><small>Kept so you can export again if a run failed.</small>
+    <div class="row"><button class="btn sec" data-a="reexport">Export again</button><button class="btn danger" data-a="clearsent">Delete them</button></div></div>`;}
+  return h;}
+function renderMore(){
+  return`<div class="section">Where your data is</div><div class="box">
+  <div class="switch"><div><b>Remember cards on this phone</b><div class="hint">Saved only inside this browser on this phone. Nothing is ever sent over the network: the page blocks all connections.</div></div>
+  <input type="checkbox" id="persistBox" data-a="persist" ${persist?'checked':''}></div>
+  <div class="hint" style="margin-top:8px">${persist?'If you turn this off, cards are erased from the phone and only live while the page is open. You would then save a cards file to OneDrive at the end of each day and open it the next morning.':'Off: nothing is stored on the phone. Save a cards file before closing, and open it next time.'}</div></div>
+  <div class="section">Backup</div><div class="box">
+  <button class="btn sec" data-a="savejson">Save cards file</button>
+  <div class="hint">Holds all cards and acts. Keep it only in your MSSS OneDrive.</div>
+  <details style="margin-top:10px"><summary>Restore from backup…</summary>
+  <div class="warn" style="margin-top:8px">Opening a cards file <b>replaces everything</b> in the app (all cards and acts) with what's in the file. Save a cards file first if you might need what's here now.</div>
+  <button class="btn danger" data-a="openjson">Open cards file and replace everything</button></details></div>
+  <div class="section">Start from your current CSV</div><div class="box">
+  <button class="btn sec" data-a="importcsv">Create cards from a billing CSV</button>
+  <div class="hint">Makes one card per patient (newest row wins). Acts aren't imported.</div></div>
+  <div class="section">Reset</div><div class="box"><button class="btn danger" data-a="wipe">Erase everything on this phone</button></div>
+  <p class="hint" style="text-align:center">${S.cards.length} cards · ${S.acts.length} acts stored<br>App version ${APP_VERSION}</p>`;}
+
+/* ---------- modal ---------- */
+function modal(html){const m=$('#modal');m.innerHTML=`<div class="sheet">${html}</div>`;m.hidden=false;}
+function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';openId=null;confirmFn=null;render();}
+function confirmBox(title,msg,okLabel,fn,danger){confirmFn=fn;
+  modal(`<h2>${esc(title)}</h2><p>${msg}</p><button class="btn ${danger?'danger':''}" data-a="confirmok">${esc(okLabel)}</button><button class="btn sec" data-a="close">Cancel</button>`);}
+
+/* ----- act sheet ----- */
+function openSheet(id){openId=id;const c=cardById(id);if(!c)return;
+  const quick=SECTOR_CODES[String(c.sector)]||[];
+  const mine=[...new Set(S.acts.filter(a=>a.cardId===id).sort((a,b)=>(b.ts||0)-(a.ts||0)).map(a=>a.code))].slice(0,6);
+  const chips=[...new Set([...mine,...S.recent])].filter(x=>!quick.includes(baseCode(x))).slice(0,6);
+  pick={acts:[],mods:[]};
+  const box=(name,val)=>`<label class="rad"><input type="checkbox" name="${name}" value="${esc(val)}"><span>${esc(val)}</span></label>`;
+  modal(`<div class="sheethead"><div><h2>${esc(cardName(c))}</h2><div class="meta">${sectTag(c.sector)} ${esc(LOCALES[c.locale]||'')} · ${esc(c.hin||'no HIN')}${c.mrn?' · MRN '+esc(c.mrn):''}${needsHosp(c.sector)?' · adm '+esc(c.hosp||'—'):''}</div></div>
+    <div style="flex:0 0 auto;text-align:right"><button class="link" data-a="copycard" data-id="${c.id}">Copy</button>&nbsp;&nbsp;&nbsp;<button class="link" data-a="editcard" data-id="${c.id}">Edit</button></div></div>
+  <div class="section">${esc(niceDate(day))}</div><div class="box" id="sheetActs"></div>
+  <div class="box">
+    <label for="fCode" style="margin-top:0">Act code(s) <small>(type, or tick below)</small></label>
+    <input id="fCode" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 9160#sug, 15761#sug">
+    ${chips.length?`<div class="hint">Recent other codes</div><div class="chips">${chips.map(x=>`<button class="chip" data-a="chip" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+    <div class="cols" style="margin-top:12px">
+      <div class="col"><div class="colh">Acts</div>${quick.length?`<div class="actgrid">${quick.map(x=>box('actR',x)).join('')}</div>`:'<div class="meta">No quick codes for this sector. Type above.</div>'}</div>
+      <div class="col"><div class="colh">Modifiers <small>(apply to all)</small></div>${MODS.map(m=>box('modR',m)).join('')}</div>
+    </div>
+    <div id="refWrap"><label for="fRef">Referring professional <small>(needed for 9108, 9160, 9170)</small></label>
+    <input id="fRef" inputmode="numeric" autocomplete="off" value="${esc(c.ref||'')}" placeholder="starts with 1"></div>
+    <label for="fTime">Start time</label>
+    <div class="row timerow">
+      <input id="fTime" inputmode="numeric" autocomplete="off" placeholder="HHMM">
+      <button class="btn sec" data-a="now">Now</button>
+      <button class="btn" data-a="addact">Add act</button>
+    </div>
+  </div>
+  <button class="btn sec" data-a="close">Done</button>`);
+  syncRef();drawSheetActs();}
+/* ticked boxes -> code field ("9160#sug, 15761#sug"), and typed codes -> boxes.
+   Acts and modifiers keep the order you tick them in. */
+let pick={acts:[],mods:[]};
+function quickList(){const c=cardById(openId);return c?(SECTOR_CODES[String(c.sector)]||[]):[];}
+function onPick(el){const list=el.name==='actR'?pick.acts:pick.mods;const i=list.indexOf(el.value);
+  if(el.checked&&i<0)list.push(el.value);if(!el.checked&&i>=0)list.splice(i,1);composeCode();}
+function composeCode(){const f=$('#fCode');if(!f)return;const quick=quickList();
+  const typed=splitCodes(f.value).map(baseCode).filter(b=>!quick.includes(b));   // keep codes you typed yourself
+  const bases=[...new Set([...pick.acts,...typed])];
+  f.value=bases.map(b=>b+modSuffix(pick.mods)).join(', ');syncRef();}
+function syncFromField(){const f=$('#fCode');if(!f)return;const quick=quickList();const codes=splitCodes(f.value);
+  pick.acts=[...new Set(codes.map(baseCode).filter(b=>quick.includes(b)))];
+  const modSets=codes.map(c=>c.split('#').slice(1).map(m=>m.trim().toUpperCase()).filter(Boolean));
+  const first=modSets[0]||[];
+  pick.mods=(modSets.every(s=>s.join('#')===first.join('#'))&&first.every(m=>MODS.includes(m)))?first:[];
+  document.querySelectorAll('input[name="actR"]').forEach(r=>r.checked=pick.acts.includes(r.value));
+  document.querySelectorAll('input[name="modR"]').forEach(r=>r.checked=pick.mods.includes(r.value));
+  syncRef();}
+function syncRef(){const w=$('#refWrap');if(!w)return;w.style.display=splitCodes($('#fCode').value).some(needsRef)?'':'none';}
+function drawSheetActs(){const el=$('#sheetActs');if(!el)return;const list=actsFor(openId,day);
+  el.innerHTML=list.length?list.map(a=>actRow(a,false)).join(''):`<div class="meta">No acts yet for this day.</div>`;}
+function addAct(){const c=cardById(openId);if(!c)return;
+  const codes=$('#fCode').value.split(/[\s,;+]+/).map(s=>s.trim()).filter(Boolean);
+  const time=normTime($('#fTime').value);const ref=$('#fRef').value.trim();
+  if(!codes.length)return toast('Enter an act code');
+  if(!time)return toast('Start time: use HHMM, e.g. 0830');
+  if(codes.some(needsRef)&&!validRef(ref))return toast('Referring ID needed (starts with 1)');
+  codes.forEach(code=>{S.acts.push({id:uid(),cardId:c.id,date:day,code,time,ref:needsRef(code)?ref:'',snap:snapOf(c),sent:false,ts:Date.now()});
+    S.recent=[code,...S.recent.filter(x=>x!==code)].slice(0,12);});
+  if(ref&&validRef(ref)&&!c.ref)c.ref=ref;
+  save();$('#fCode').value='';syncFromField();$('#fTime').value='';drawSheetActs();
+  toast(codes.length>1?`Added ${codes.length} acts`:'Act added');}
+
+/* ----- card form ----- */
+function openCardForm(id,fromId){openId=null;let c;const src=fromId?cardById(fromId):null;
+  if(src){const ns=String(src.sector)==='3'?'16':'3';   // usual next step: ER/clinic -> ward, ward -> ICU
+    c={label:src.label,mrn:src.mrn,hin:src.hin,ref:src.ref,locale:src.locale,sector:ns,hosp:day};id=null;}
+  else c=id?cardById(id):{locale:1,sector:'3'};
+  const opt=(list,v)=>list.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${k} · ${esc(l)}</option>`).join('');
+  modal(`<h2>${id?'Edit card':src?'Copy card':'New billing card'}</h2>
+  ${src?`<div class="hint">Copied from ${esc(cardName(src))} (${esc(SECT_SHORT[String(src.sector)]||'')} ${esc(src.sector)}). Pick the new sector and locale. The original card and its acts stay as they are.</div>`:''}
+  <label for="cLabel">Name / bed (only on this phone, not exported)</label><input id="cLabel" value="${esc(c.label||'')}" placeholder="e.g. 12B Tremblay" autocomplete="off">
+  <div class="row"><div><label for="cMrn">MRN</label><input id="cMrn" inputmode="numeric" value="${esc(c.mrn||'')}" autocomplete="off"></div>
+  <div><label for="cHin">HIN (RAMQ)</label><input id="cHin" value="${esc(c.hin||'')}" placeholder="ABCD12345678" autocapitalize="characters" autocomplete="off"></div></div>
+  <div class="row"><div><label for="cLoc">Locale</label><select id="cLoc">${opt(Object.entries(LOCALES),c.locale)}</select></div>
+  <div><label for="cSec">Sector</label><select id="cSec">${opt(SECTOR_LIST,c.sector)}</select></div></div>
+  <div id="hospWrap"><label for="cHosp">HospDate (admission, sectors 3 and 16)</label><input id="cHosp" type="date" value="${esc(c.hosp||'')}"></div>
+  <label for="cRef">Usual referring professional</label><input id="cRef" inputmode="numeric" value="${esc(c.ref||'')}" placeholder="starts with 1" autocomplete="off">
+  ${src?`<label class="switch" style="margin-top:14px;color:var(--ink);font-size:15px"><span>Hide the original card (acts still export)</span><input type="checkbox" id="cHideSrc"></label>`:''}
+  <button class="btn" data-a="savecard" data-id="${id||''}" data-from="${src?src.id:''}">Save card</button>
+  ${id?(c.archived?`<button class="btn sec" data-a="archive" data-id="${id}">Restore card</button><button class="btn danger" data-a="delcard" data-id="${id}">Delete card</button>`
+       :`<button class="btn sec" data-a="copycard" data-id="${id}">Copy card (new sector)</button><button class="btn sec" data-a="archive" data-id="${id}">Discharged: hide card</button>`):''}
+  <button class="btn sec" data-a="close">Cancel</button>`);
+  const tog=()=>{$('#hospWrap').style.display=needsHosp($('#cSec').value)?'':'none';};$('#cSec').addEventListener('change',tog);tog();}
+function saveCard(id,fromId){
+  const v={label:$('#cLabel').value.trim(),mrn:$('#cMrn').value.trim(),hin:$('#cHin').value.replace(/\s/g,'').toUpperCase(),
+    locale:+$('#cLoc').value,sector:$('#cSec').value,hosp:$('#cHosp').value,ref:$('#cRef').value.trim()};
+  if(!HIN_RE.test(v.hin))return toast('HIN must be 4 letters + 8 digits');
+  if(needsHosp(v.sector)&&!v.hosp)return toast('HospDate is needed for ward / ICU');
+  if(v.ref&&!validRef(v.ref))return toast('Referring ID must start with 1');
+  if(!v.label&&!v.mrn)return toast('Add a name/bed or an MRN so you can find the card');
+  const dup=S.cards.find(c=>c.id!==id&&!c.archived&&c.hin===v.hin&&String(c.sector)===v.sector);
+  if(dup)return toast('A card with this HIN and sector already exists');
+  let c;if(id){c=cardById(id);Object.assign(c,v);
+    // fix identity / missing admission date on acts not exported yet (sector and locale stay as logged)
+    S.acts.filter(a=>a.cardId===id&&!a.sent).forEach(a=>{a.snap.hin=v.hin;a.snap.mrn=v.mrn;if(needsHosp(a.snap.sector)&&!a.snap.hosp&&String(a.snap.sector)===v.sector)a.snap.hosp=v.hosp;});
+  }else{c={id:uid(),...v,archived:false,created:Date.now()};S.cards.push(c);
+    const src=fromId&&cardById(fromId);if(src&&$('#cHideSrc')&&$('#cHideSrc').checked)src.archived=true;}
+  save();toast(fromId?'Copy saved':'Card saved');if(!id){openSheet(c.id);}else closeModal();}
+
+/* ---------- CSV + files ---------- */
+function csvCell(v){v=String(v??'');return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function buildCsv(acts){
+  const rows=[...acts].sort((a,b)=>a.snap.hin.localeCompare(b.snap.hin)||(+csvSector(a.snap.sector))-(+csvSector(b.snap.sector))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+  const out=[CSV_COLS.join(',')];
+  rows.forEach(a=>{const p=a.snap;out.push([p.mrn,p.hin,p.locale,csvSector(p.sector),needsHosp(p.sector)?p.hosp:'',a.date,a.code,normTime(a.time),needsRef(a.code)?a.ref:''].map(csvCell).join(','));});
+  return out.join('\r\n')+'\r\n';}
+async function shareFile(name,text,type){
+  const file=new File([text],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return true;}catch(e){if(e&&e.name==='AbortError')return false;}}
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);return true;}
+async function doExport(list,markAfter){
+  if(!list.length)return toast('Nothing to export');
+  const ok=await shareFile('billing_data.csv',buildCsv(list),'text/csv');
+  if(ok&&markAfter)confirmBox('File saved?',`Mark these ${list.length} acts as exported? They move to “Already exported” and won't go into the next file.`,'Yes, mark exported',()=>{list.forEach(a=>{a.sent=true;a.sentAt=Date.now();});save();});}
+function parseCsv(text){text=text.replace(/^﻿/,'');const rows=[];let row=[],cell='',inQ=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(inQ){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else inQ=false;}else cell+=ch;}
+    else if(ch==='"')inQ=true;else if(ch===','){row.push(cell);cell='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+    else cell+=ch;}
+  if(cell||row.length){row.push(cell);rows.push(row);}return rows.filter(r=>r.some(x=>x.trim()));}
+function importCsv(text){const rows=parseCsv(text);if(rows.length<2)return toast('No rows found');
+  const hdr=rows[0].map(h=>h.trim().toLowerCase());const col=n=>hdr.indexOf(n);
+  const ix={mrn:col('mrn'),hin:col('hin'),loc:col('locale'),sec:col('activity_sector'),hosp:col('hospdate'),
+    ref:col('referring_professional_id')>=0?col('referring_professional_id'):col('referring_professional')};
+  if(ix.hin<0||ix.sec<0)return toast('CSV needs HIN and Activity_Sector columns');
+  const g=(r,k)=>ix[k]>=0?String(r[ix[k]]??'').trim():'';
+  const mrnHin={};rows.slice(1).forEach(r=>{const h=g(r,'hin').replace(/\s/g,'').toUpperCase();if(g(r,'mrn')&&h)mrnHin[g(r,'mrn')]=h;});
+  const pts=new Map();
+  rows.slice(1).forEach(r=>{const mrn=g(r,'mrn');const hin=(g(r,'hin').replace(/\s/g,'').toUpperCase())||mrnHin[mrn]||'';
+    const sec=String(parseInt(g(r,'sec'),10)),loc=parseInt(g(r,'loc'),10);if(!HIN_RE.test(hin)||!SECTORS[sec])return;
+    const k=hin+'|'+sec,prev=pts.get(k)||{};const hosp=normDate(g(r,'hosp'))||prev.hosp||'';const ref=g(r,'ref').replace(/'/g,'').split('.')[0];
+    pts.set(k,{mrn:mrn||prev.mrn||'',hin,locale:LOCALES[loc]?loc:(prev.locale||1),sector:sec,hosp,ref:validRef(ref)?ref:(prev.ref||'')});});
+  let added=0,skipped=0;
+  pts.forEach(v=>{if(S.cards.some(c=>c.hin===v.hin&&String(c.sector)===v.sector&&!c.archived)){skipped++;return;}
+    S.cards.push({id:uid(),label:'',...v,archived:false,created:Date.now()});added++;});
+  save();render();toast(`Created ${added} card${added===1?'':'s'}${skipped?`, ${skipped} already existed`:''}. Add names under Edit.`);}
+function readFile(input,fn){input.onchange=()=>{const f=input.files[0];input.value='';if(!f)return;const r=new FileReader();r.onload=()=>fn(String(r.result));r.readAsText(f);};input.click();}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=t.dataset.id;
+  if(e.target.id==='modal')return;
+  switch(a){
+  case'tab':tab=t.dataset.t;render();window.scrollTo(0,0);break;
+  case'day':day=addDays(day,+t.dataset.n);render();break;
+  case'today':day=today();render();break;
+  case'newcard':openCardForm(null);break;
+  case'open':openSheet(id);break;
+  case'editcard':openCardForm(id);break;
+  case'savecard':saveCard(id||null,t.dataset.from||null);break;
+  case'copycard':openCardForm(null,id);break;
+  case'archive':{const c=cardById(id);c.archived=!c.archived;save();closeModal();toast(c.archived?'Card hidden':'Card restored');break;}
+  case'delcard':confirmBox('Delete card?','Acts already logged for this patient stay in the Acts list.','Delete card',()=>{S.cards=S.cards.filter(c=>c.id!==id);save();},true);break;
+  case'chip':{const f=$('#fCode');f.value=f.value.trim()?f.value.trim()+'+'+t.dataset.v:t.dataset.v;syncFromField();break;}
+  case'now':$('#fTime').value=fmtTime(nowTime());break;
+  case'addact':addAct();break;
+  case'delact':S.acts=S.acts.filter(x=>x.id!==id);save();if(openId)drawSheetActs();else render();toast('Act deleted');break;
+  case'close':closeModal();break;
+  case'confirmok':{const fn=confirmFn;confirmFn=null;if(fn)fn();closeModal();break;}
+  case'export':doExport(S.acts.filter(x=>!x.sent&&!actIssues(x).length),true);break;
+  case'reexport':doExport(S.acts.filter(x=>x.sent),false);break;
+  case'clearsent':confirmBox('Delete exported acts?','Only do this once the script has entered them in Facturation.net.','Delete',()=>{S.acts=S.acts.filter(x=>!x.sent);save();},true);break;
+  case'savejson':shareFile('billing_cards_'+today()+'.json',JSON.stringify(S),'application/json').then(ok=>{if(ok){dirty=false;render();}});break;
+  case'openjson':readFile($('#fileJson'),txt=>{try{const d=JSON.parse(txt);if(!Array.isArray(d.cards))throw 0;
+      confirmBox('Replace everything?',`The file has ${d.cards.length} cards and ${(d.acts||[]).length} acts. The ${S.cards.length} cards and ${S.acts.length} acts in the app now will be deleted.`,'Delete current data and replace',()=>{S=normState(d);save();dirty=false;});}catch(err){toast('Not a cards file');}});break;
+  case'importcsv':readFile($('#fileCsv'),importCsv);break;
+  case'wipe':confirmBox('Erase everything?','All cards and acts on this phone are deleted. This can’t be undone.','Erase',()=>{S=blank();try{localStorage.removeItem(KEY);}catch(err){}dirty=false;},true);break;
+  case'persist':{const on=t.checked;
+    if(!on){t.checked=true;confirmBox('Stop storing on this phone?','Cards are erased from the phone now and only exist while this page stays open. Save a cards file first if you want to keep them.','Turn off',()=>{persist=false;try{localStorage.setItem(PKEY,'0');localStorage.removeItem(KEY);}catch(err){}dirty=true;},true);}
+    else{persist=true;try{localStorage.setItem(PKEY,'1');}catch(err){}save();render();}
+    break;}
+  }});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
+$('#date').addEventListener('change',e=>{if(e.target.value){day=e.target.value;render();}});
+document.addEventListener('change',e=>{if(e.target.name==='actR'||e.target.name==='modR')onPick(e.target);});
+document.addEventListener('input',e=>{if(e.target.id==='fCode')syncFromField();if(e.target.id==='search'){q=e.target.value;const l=$('#cardList');if(l)l.innerHTML=renderCardList();}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='fCode'||e.target.id==='fTime'||e.target.id==='fRef')){e.preventDefault();addAct();}});
+window.addEventListener('beforeunload',e=>{if(!persist&&dirty&&S.cards.length){e.preventDefault();e.returnValue='';}});
+render();
+{const A93=/#a93(?![0-9a-z])/gi;const old=S.acts.filter(a=>!a.sent&&A93.test(a.code)&&((A93.lastIndex=0)||true));
+ if(old.length)confirmBox('Change A93 to A94?',`${old.length} act${old.length>1?'s':''} not exported yet use the A93 modifier (e.g. ${esc(old[0].code)}). Change ${old.length>1?'them':'it'} to A94?`,'Change to A94',
+   ()=>{old.forEach(a=>{a.code=a.code.replace(A93,'#a94');});S.recent=S.recent.map(c=>c.replace(A93,'#a94'));save();toast('Changed to A94');});}
+/* offline: keep the app's own files on the phone so it opens without signal (patient data never goes through this) */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ask the phone not to clear this app's storage when space is low */
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+</script>
+</body>
+</html>

@@ -79,6 +79,11 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .sheet .cols{gap:8px}
 .sheet .col{flex:2 1 0}
 .sheet .col+.col{flex:1 1 0}
+.sday{display:flex;align-items:center;gap:6px;margin:8px 0 6px}
+.sday button{border:0;border-radius:10px;background:var(--teal2);color:var(--teal);font:inherit;font-weight:700;height:36px;min-width:36px;padding:0 10px}
+.sday .mid{flex:1;text-align:center;position:relative}
+.sday .mid b{font-size:15px}
+.sday .mid input{position:absolute;inset:0;opacity:0;width:100%;padding:0}
 .actgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 6px}
 .sheet .rad{gap:7px;padding:7px 8px}
 .sheet .act .x{padding:0 8px}
@@ -147,7 +152,7 @@ const splitCodes=v=>String(v||'').split(/[\s,;+]+/).map(s=>s.trim()).filter(Bool
 const REF_CODES=['9108','9160','9170'];
 const CSV_COLS=['MRN','HIN','Locale','Activity_Sector','HospDate','Claim_Date','Act_Code','Start_Time','Referring_Professional_ID'];
 const HIN_RE=/^[A-Z]{4}\d{8}$/;
-const APP_VERSION='2026-12-17e';
+const APP_VERSION='2026-12-17f';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -280,7 +285,11 @@ function openSheet(id){openId=id;const c=cardById(id);if(!c)return;
   const box=(name,val)=>`<label class="rad"><input type="checkbox" name="${name}" value="${esc(val)}"><span>${esc(val)}</span></label>`;
   modal(`<div class="sheethead"><div><h2>${esc(cardName(c))}</h2><div class="meta">${sectTag(c.sector)} ${esc(LOCALES[c.locale]||'')} · ${esc(c.hin||'no HIN')}${c.mrn?' · MRN '+esc(c.mrn):''}${needsHosp(c.sector)?' · adm '+esc(c.hosp||'—'):''}</div></div>
     <div style="flex:0 0 auto;text-align:right"><button class="link" data-a="copycard" data-id="${c.id}">Copy</button>&nbsp;&nbsp;&nbsp;<button class="link" data-a="editcard" data-id="${c.id}">Edit</button></div></div>
-  <div class="section">${esc(niceDate(day))}</div><div class="box" id="sheetActs"></div>
+  <div class="sday"><button data-a="sday" data-n="-1" aria-label="Previous day">‹</button>
+    <div class="mid"><b id="sheetDayLbl"></b><input type="date" id="sheetDate" aria-label="Day for this card"></div>
+    <button data-a="sday" data-n="0" id="sheetToday">Today</button>
+    <button data-a="sday" data-n="1" aria-label="Next day">›</button></div>
+  <div class="box" id="sheetActs"></div>
   <div class="box">
     <label for="fCode" style="margin-top:0">Act code(s) <small>(type, or tick below)</small></label>
     <input id="fCode" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. 9160#sug, 15761#sug">
@@ -320,6 +329,8 @@ function syncFromField(){const f=$('#fCode');if(!f)return;const quick=quickList(
   syncRef();}
 function syncRef(){const w=$('#refWrap');if(!w)return;w.style.display=splitCodes($('#fCode').value).some(needsRef)?'':'none';}
 function drawSheetActs(){const el=$('#sheetActs');if(!el)return;const list=actsFor(openId,day);
+  $('#sheetDayLbl').textContent=(day===today()?'Today · ':'')+niceDate(day);$('#sheetDate').value=day;
+  $('#sheetToday').style.visibility=day===today()?'hidden':'visible';
   el.innerHTML=list.length?list.map(a=>actRow(a,false)).join(''):`<div class="meta">No acts yet for this day.</div>`;}
 function addAct(){const c=cardById(openId);if(!c)return;
   const codes=$('#fCode').value.split(/[\s,;+]+/).map(s=>s.trim()).filter(Boolean);
@@ -427,6 +438,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
   case'archive':{const c=cardById(id);c.archived=!c.archived;save();closeModal();toast(c.archived?'Card hidden':'Card restored');break;}
   case'delcard':confirmBox('Delete card?','Acts already logged for this patient stay in the Acts list.','Delete card',()=>{S.cards=S.cards.filter(c=>c.id!==id);save();},true);break;
   case'chip':{const f=$('#fCode');f.value=f.value.trim()?f.value.trim()+'+'+t.dataset.v:t.dataset.v;syncFromField();break;}
+  case'sday':day=+t.dataset.n?addDays(day,+t.dataset.n):today();drawSheetActs();break;
   case'now':$('#fTime').value=fmtTime(nowTime());break;
   case'addact':addAct();break;
   case'delact':S.acts=S.acts.filter(x=>x.id!==id);save();if(openId)drawSheetActs();else render();toast('Act deleted');break;
@@ -447,6 +459,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
   }});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 $('#date').addEventListener('change',e=>{if(e.target.value){day=e.target.value;render();}});
+document.addEventListener('change',e=>{if(e.target.id==='sheetDate'&&e.target.value){day=e.target.value;drawSheetActs();}});
 document.addEventListener('change',e=>{if(e.target.name==='actR'||e.target.name==='modR')onPick(e.target);});
 document.addEventListener('input',e=>{if(e.target.id==='fCode')syncFromField();if(e.target.id==='search'){q=e.target.value;const l=$('#cardList');if(l)l.innerHTML=renderCardList();}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='fCode'||e.target.id==='fTime'||e.target.id==='fRef')){e.preventDefault();addAct();}});

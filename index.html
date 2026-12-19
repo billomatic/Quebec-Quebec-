@@ -84,6 +84,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .sday .mid{flex:1;text-align:center;position:relative}
 .sday .mid b{font-size:15px}
 .sday .mid input{position:absolute;inset:0;opacity:0;width:100%;padding:0}
+.refrow input:first-child{flex:3 1 0}.refrow input:last-child{flex:2 1 0}
 .actgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 6px}
 .sheet .rad{gap:7px;padding:7px 8px}
 .sheet .act .x{padding:0 8px}
@@ -152,7 +153,7 @@ const splitCodes=v=>String(v||'').split(/[\s,;+]+/).map(s=>s.trim()).filter(Bool
 const REF_CODES=['9108','9160','9170'];
 const CSV_COLS=['MRN','HIN','Locale','Activity_Sector','HospDate','Claim_Date','Act_Code','Start_Time','Referring_Professional_ID'];
 const HIN_RE=/^[A-Z]{4}\d{8}$/;
-const APP_VERSION='2026-12-17f';
+const APP_VERSION='2026-12-18a';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -170,15 +171,27 @@ const baseCode=c=>String(c).split('#')[0].trim();
 const needsRef=c=>REF_CODES.includes(baseCode(c));
 const needsHosp=s=>String(s)==='3'||String(s)==='16';
 const validRef=r=>/^1\d*$/.test(String(r||''));
+/* referring doctors: name <-> licence list, built from what you enter */
+const normName=n=>String(n||'').trim().replace(/\s+/g,' ');
+const docByName=n=>{n=normName(n).toLowerCase();return n?S.docs.find(d=>d.name.toLowerCase()===n):null;};
+const docByLic=l=>{l=String(l||'').trim();return l?S.docs.find(d=>d.lic===l):null;};
+function rememberDoc(name,lic){name=normName(name);lic=String(lic||'').trim();if(!name||!validRef(lic))return;
+  const byL=docByLic(lic),byN=docByName(name);
+  if(byL){byL.name=name;if(byN&&byN!==byL)S.docs=S.docs.filter(d=>d!==byN);}
+  else if(byN)byN.lic=lic;else S.docs.push({name,lic});
+  S.docs.sort((a,b)=>a.name.localeCompare(b.name));}
+/* licence to use for an act: its own, or looked up from the doctor's name */
+const effRef=a=>validRef(a.ref)?a.ref:((docByName(a.refName)||{}).lic||'');
+const refLabel=(name,lic)=>[normName(name),lic].filter(Boolean).join(' · ');
 function normDate(v){v=String(v??'').trim();if(!v)return'';let m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return m[3]+'-'+pad(m[1])+'-'+pad(m[2]);return'';}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200);}
 
 /* ---------- storage (only ever this phone's browser) ---------- */
-function blank(){return{v:1,cards:[],acts:[],recent:[]};}
+function blank(){return{v:1,cards:[],acts:[],recent:[],docs:[]};}
 let persist=true;try{persist=localStorage.getItem(PKEY)!=='0';}catch(e){persist=false;}
 let dirty=false;
 let S=load();
-function normState(d){d=Object.assign(blank(),d);d.cards.forEach(c=>c.sector=String(c.sector));d.acts.forEach(a=>{if(a.snap)a.snap.sector=String(a.snap.sector);});return d;}
+function normState(d){d=Object.assign(blank(),d);if(!Array.isArray(d.docs))d.docs=[];d.cards.forEach(c=>c.sector=String(c.sector));d.acts.forEach(a=>{if(a.snap)a.snap.sector=String(a.snap.sector);});return d;}
 function load(){if(!persist)return blank();try{const r=localStorage.getItem(KEY);return r?normState(JSON.parse(r)):blank();}catch(e){return blank();}}
 function save(){dirty=true;if(!persist)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('Could not save on this phone');}}
 
@@ -196,7 +209,7 @@ function actIssues(a){const p=a.snap||{},i=[];
   if(needsHosp(p.sector)&&!p.hosp)i.push('HospDate needed for sector '+p.sector);
   if(!normTime(a.time))i.push('Bad start time');
   if(!a.code||/[,\s]/.test(a.code))i.push('Bad act code');
-  if(needsRef(a.code)&&!validRef(a.ref))i.push('Referring ID needed (starts with 1)');
+  if(needsRef(a.code)&&!effRef(a))i.push(a.refName?`Licence needed for ${normName(a.refName)} (add it under More → Referring doctors)`:'Referring MD needed');
   return i;}
 
 /* ---------- render ---------- */
@@ -236,7 +249,7 @@ function renderCardList(){
   return h;}
 function actRow(a,showName){const iss=actIssues(a);const c=cardById(a.cardId);
   return`<div class="act"><div class="t">${esc(fmtTime(a.time))}</div><div class="c"><b>${esc(a.code)}</b>${showName?' · '+esc(cardName(c)):''}
-  ${needsRef(a.code)?`<div class="meta">Ref ${esc(a.ref||'—')}</div>`:''}${iss.length?`<div class="issue">⚠ ${esc(iss.join(' · '))}</div>`:''}</div>
+  ${needsRef(a.code)?`<div class="meta">Ref ${esc(refLabel(a.refName,effRef(a))||'—')}</div>`:''}${iss.length?`<div class="issue">⚠ ${esc(iss.join(' · '))}</div>`:''}</div>
   <button class="x" data-a="delact" data-id="${a.id}" aria-label="Delete act">×</button></div>`;}
 function renderActs(){
   const pend=S.acts.filter(a=>!a.sent).sort((a,b)=>a.date.localeCompare(b.date)||cardName(cardById(a.cardId)).localeCompare(cardName(cardById(b.cardId)))||a.time.localeCompare(b.time));
@@ -267,6 +280,12 @@ function renderMore(){
   <div class="section">Start from your current CSV</div><div class="box">
   <button class="btn sec" data-a="importcsv">Create cards from a billing CSV</button>
   <div class="hint">Makes one card per patient (newest row wins). Acts aren't imported.</div></div>
+  <div class="section">Referring doctors (${S.docs.length})</div><div class="box">
+  ${S.docs.length?S.docs.map((d,i)=>`<div class="act"><div class="c"><b>${esc(d.name)}</b><div class="meta">${esc(d.lic)}</div></div>
+    <button class="link" data-a="editdoc" data-i="${i}">Edit</button><button class="x" data-a="deldoc" data-i="${i}" aria-label="Delete">×</button></div>`).join('')
+   :'<div class="meta">Doctors you enter with both a name and a licence are added here.</div>'}
+  <div class="row refrow" style="margin-top:8px"><input id="dName" placeholder="Name" autocomplete="off"><input id="dLic" inputmode="numeric" placeholder="Licence" autocomplete="off"></div>
+  <button class="btn sec" data-a="adddoc">Save doctor</button></div>
   <div class="section">Reset</div><div class="box"><button class="btn danger" data-a="wipe">Erase everything on this phone</button></div>
   <p class="hint" style="text-align:center">${S.cards.length} cards · ${S.acts.length} acts stored<br>App version ${APP_VERSION}</p>`;}
 
@@ -298,8 +317,10 @@ function openSheet(id){openId=id;const c=cardById(id);if(!c)return;
       <div class="col"><div class="colh">Acts</div>${quick.length?`<div class="actgrid">${quick.map(x=>box('actR',x)).join('')}</div>`:'<div class="meta">No quick codes for this sector. Type above.</div>'}</div>
       <div class="col"><div class="colh">Modifiers <small>(apply to all)</small></div>${MODS.map(m=>box('modR',m)).join('')}</div>
     </div>
-    <div id="refWrap"><label for="fRef">Referring professional <small>(needed for 9108, 9160, 9170)</small></label>
-    <input id="fRef" inputmode="numeric" autocomplete="off" value="${esc(c.ref||'')}" placeholder="starts with 1"></div>
+    <div id="refWrap"><label>Referring MD <small>(9108, 9160, 9170: name or licence)</small></label>
+    <div class="row refrow"><input id="fRefName" list="docList" autocomplete="off" autocorrect="off" placeholder="Name" value="${esc(c.refName||'')}">
+    <input id="fRef" inputmode="numeric" autocomplete="off" value="${esc(c.ref||'')}" placeholder="Licence"></div></div>
+    ${docList()}
     <label for="fTime">Start time</label>
     <div class="row timerow">
       <input id="fTime" inputmode="numeric" autocomplete="off" placeholder="HHMM">
@@ -327,6 +348,7 @@ function syncFromField(){const f=$('#fCode');if(!f)return;const quick=quickList(
   document.querySelectorAll('input[name="actR"]').forEach(r=>r.checked=pick.acts.includes(r.value));
   document.querySelectorAll('input[name="modR"]').forEach(r=>r.checked=pick.mods.includes(r.value));
   syncRef();}
+function docList(){return`<datalist id="docList">${S.docs.map(d=>`<option value="${esc(d.name)}">`).join('')}</datalist>`;}
 function syncRef(){const w=$('#refWrap');if(!w)return;w.style.display=splitCodes($('#fCode').value).some(needsRef)?'':'none';}
 function drawSheetActs(){const el=$('#sheetActs');if(!el)return;const list=actsFor(openId,day);
   $('#sheetDayLbl').textContent=(day===today()?'Today · ':'')+niceDate(day);$('#sheetDate').value=day;
@@ -334,20 +356,22 @@ function drawSheetActs(){const el=$('#sheetActs');if(!el)return;const list=actsF
   el.innerHTML=list.length?list.map(a=>actRow(a,false)).join(''):`<div class="meta">No acts yet for this day.</div>`;}
 function addAct(){const c=cardById(openId);if(!c)return;
   const codes=$('#fCode').value.split(/[\s,;+]+/).map(s=>s.trim()).filter(Boolean);
-  const time=normTime($('#fTime').value);const ref=$('#fRef').value.trim();
+  const time=normTime($('#fTime').value);const refName=normName($('#fRefName').value);let ref=$('#fRef').value.trim();
+  if(!validRef(ref))ref=(docByName(refName)||{}).lic||ref;
   if(!codes.length)return toast('Enter an act code');
   if(!time)return toast('Start time: use HHMM, e.g. 0830');
-  if(codes.some(needsRef)&&!validRef(ref))return toast('Referring ID needed (starts with 1)');
-  codes.forEach(code=>{S.acts.push({id:uid(),cardId:c.id,date:day,code,time,ref:needsRef(code)?ref:'',snap:snapOf(c),sent:false,ts:Date.now()});
+  if(codes.some(needsRef)){if(ref&&!validRef(ref))return toast('Licence must start with 1');if(!ref&&!refName)return toast('Enter the referring MD name or licence');}
+  if(codes.some(needsRef))rememberDoc(refName,ref);
+  codes.forEach(code=>{S.acts.push({id:uid(),cardId:c.id,date:day,code,time,ref:needsRef(code)?ref:'',refName:needsRef(code)?refName:'',snap:snapOf(c),sent:false,ts:Date.now()});
     S.recent=[code,...S.recent.filter(x=>x!==code)].slice(0,12);});
-  if(ref&&validRef(ref)&&!c.ref)c.ref=ref;
+  if(codes.some(needsRef)&&!c.ref&&!c.refName){c.ref=validRef(ref)?ref:'';c.refName=refName;}
   save();$('#fCode').value='';syncFromField();$('#fTime').value='';drawSheetActs();
-  toast(codes.length>1?`Added ${codes.length} acts`:'Act added');}
+  toast(codes.some(needsRef)&&!validRef(ref)?'Added. Licence still needed before export':codes.length>1?`Added ${codes.length} acts`:'Act added');}
 
 /* ----- card form ----- */
 function openCardForm(id,fromId){openId=null;let c;const src=fromId?cardById(fromId):null;
   if(src){const ns=String(src.sector)==='3'?'16':'3';   // usual next step: ER/clinic -> ward, ward -> ICU
-    c={label:src.label,mrn:src.mrn,hin:src.hin,ref:src.ref,locale:src.locale,sector:ns,hosp:day};id=null;}
+    c={label:src.label,mrn:src.mrn,hin:src.hin,ref:src.ref,refName:src.refName,locale:src.locale,sector:ns,hosp:day};id=null;}
   else c=id?cardById(id):{locale:1,sector:'3'};
   const opt=(list,v)=>list.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${k} · ${esc(l)}</option>`).join('');
   modal(`<h2>${id?'Edit card':src?'Copy card':'New billing card'}</h2>
@@ -358,7 +382,9 @@ function openCardForm(id,fromId){openId=null;let c;const src=fromId?cardById(fro
   <div class="row"><div><label for="cLoc">Locale</label><select id="cLoc">${opt(Object.entries(LOCALES),c.locale)}</select></div>
   <div><label for="cSec">Sector</label><select id="cSec">${opt(SECTOR_LIST,c.sector)}</select></div></div>
   <div id="hospWrap"><label for="cHosp">HospDate (admission, sectors 3 and 16)</label><input id="cHosp" type="date" value="${esc(c.hosp||'')}"></div>
-  <label for="cRef">Usual referring professional</label><input id="cRef" inputmode="numeric" value="${esc(c.ref||'')}" placeholder="starts with 1" autocomplete="off">
+  <label>Usual referring MD <small>(name or licence)</small></label>
+  <div class="row refrow"><input id="cRefName" list="docList" autocomplete="off" autocorrect="off" placeholder="Name" value="${esc(c.refName||'')}">
+  <input id="cRef" inputmode="numeric" value="${esc(c.ref||'')}" placeholder="Licence" autocomplete="off"></div>${docList()}
   ${src?`<label class="switch" style="margin-top:14px;color:var(--ink);font-size:15px"><span>Hide the original card (acts still export)</span><input type="checkbox" id="cHideSrc"></label>`:''}
   <button class="btn" data-a="savecard" data-id="${id||''}" data-from="${src?src.id:''}">Save card</button>
   ${id?(c.archived?`<button class="btn sec" data-a="archive" data-id="${id}">Restore card</button><button class="btn danger" data-a="delcard" data-id="${id}">Delete card</button>`
@@ -367,10 +393,12 @@ function openCardForm(id,fromId){openId=null;let c;const src=fromId?cardById(fro
   const tog=()=>{$('#hospWrap').style.display=needsHosp($('#cSec').value)?'':'none';};$('#cSec').addEventListener('change',tog);tog();}
 function saveCard(id,fromId){
   const v={label:$('#cLabel').value.trim(),mrn:$('#cMrn').value.trim(),hin:$('#cHin').value.replace(/\s/g,'').toUpperCase(),
-    locale:+$('#cLoc').value,sector:$('#cSec').value,hosp:$('#cHosp').value,ref:$('#cRef').value.trim()};
+    locale:+$('#cLoc').value,sector:$('#cSec').value,hosp:$('#cHosp').value,ref:$('#cRef').value.trim(),refName:normName($('#cRefName').value)};
+  if(!validRef(v.ref)&&v.refName)v.ref=(docByName(v.refName)||{}).lic||v.ref;
   if(!HIN_RE.test(v.hin))return toast('HIN must be 4 letters + 8 digits');
   if(needsHosp(v.sector)&&!v.hosp)return toast('HospDate is needed for ward / ICU');
-  if(v.ref&&!validRef(v.ref))return toast('Referring ID must start with 1');
+  if(v.ref&&!validRef(v.ref))return toast('Licence must start with 1');
+  rememberDoc(v.refName,v.ref);
   if(!v.label&&!v.mrn)return toast('Add a name/bed or an MRN so you can find the card');
   const dup=S.cards.find(c=>c.id!==id&&!c.archived&&c.hin===v.hin&&String(c.sector)===v.sector);
   if(dup)return toast('A card with this HIN and sector already exists');
@@ -386,7 +414,7 @@ function csvCell(v){v=String(v??'');return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,
 function buildCsv(acts){
   const rows=[...acts].sort((a,b)=>a.snap.hin.localeCompare(b.snap.hin)||(+csvSector(a.snap.sector))-(+csvSector(b.snap.sector))||a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
   const out=[CSV_COLS.join(',')];
-  rows.forEach(a=>{const p=a.snap;out.push([p.mrn,p.hin,p.locale,csvSector(p.sector),needsHosp(p.sector)?p.hosp:'',a.date,a.code,normTime(a.time),needsRef(a.code)?a.ref:''].map(csvCell).join(','));});
+  rows.forEach(a=>{const p=a.snap;out.push([p.mrn,p.hin,p.locale,csvSector(p.sector),needsHosp(p.sector)?p.hosp:'',a.date,a.code,normTime(a.time),needsRef(a.code)?effRef(a):''].map(csvCell).join(','));});
   return out.join('\r\n')+'\r\n';}
 async function shareFile(name,text,type){
   const file=new File([text],name,{type});
@@ -439,6 +467,12 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-a]')
   case'delcard':confirmBox('Delete card?','Acts already logged for this patient stay in the Acts list.','Delete card',()=>{S.cards=S.cards.filter(c=>c.id!==id);save();},true);break;
   case'chip':{const f=$('#fCode');f.value=f.value.trim()?f.value.trim()+'+'+t.dataset.v:t.dataset.v;syncFromField();break;}
   case'sday':day=+t.dataset.n?addDays(day,+t.dataset.n):today();drawSheetActs();break;
+  case'adddoc':{const n=normName($('#dName').value),l=$('#dLic').value.trim();
+    if(!n||!validRef(l))return toast('Enter a name and a licence starting with 1');
+    rememberDoc(n,l);save();render();toast('Doctor saved');break;}
+  case'editdoc':{const d=S.docs[+t.dataset.i];$('#dName').value=d.name;$('#dLic').value=d.lic;$('#dName').focus();break;}
+  case'deldoc':{const d=S.docs[+t.dataset.i];confirmBox('Delete doctor?',`${esc(d.name)} · ${esc(d.lic)} is removed from the list. Acts already logged keep their licence.`,'Delete',()=>{
+    S.acts.forEach(a=>{if(!validRef(a.ref)&&docByName(a.refName)===d&&!a.sent)a.ref=d.lic;});S.docs=S.docs.filter(x=>x!==d);save();},true);break;}
   case'now':$('#fTime').value=fmtTime(nowTime());break;
   case'addact':addAct();break;
   case'delact':S.acts=S.acts.filter(x=>x.id!==id);save();if(openId)drawSheetActs();else render();toast('Act deleted');break;
@@ -461,8 +495,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
 $('#date').addEventListener('change',e=>{if(e.target.value){day=e.target.value;render();}});
 document.addEventListener('change',e=>{if(e.target.id==='sheetDate'&&e.target.value){day=e.target.value;drawSheetActs();}});
 document.addEventListener('change',e=>{if(e.target.name==='actR'||e.target.name==='modR')onPick(e.target);});
-document.addEventListener('input',e=>{if(e.target.id==='fCode')syncFromField();if(e.target.id==='search'){q=e.target.value;const l=$('#cardList');if(l)l.innerHTML=renderCardList();}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='fCode'||e.target.id==='fTime'||e.target.id==='fRef')){e.preventDefault();addAct();}});
+const REFPAIR={fRefName:'fRef',fRef:'fRefName',cRefName:'cRef',cRef:'cRefName'};
+function autofillRef(el){const other=$('#'+REFPAIR[el.id]);if(!other)return;
+  if(/RefName$/.test(el.id)){const d=docByName(el.value);if(d)other.value=d.lic;}
+  else{const d=docByLic(el.value);if(d)other.value=d.name;}}
+document.addEventListener('input',e=>{if(REFPAIR[e.target.id])autofillRef(e.target);if(e.target.id==='fCode')syncFromField();if(e.target.id==='search'){q=e.target.value;const l=$('#cardList');if(l)l.innerHTML=renderCardList();}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='fCode'||e.target.id==='fTime'||e.target.id==='fRef'||e.target.id==='fRefName')){e.preventDefault();addAct();}});
 window.addEventListener('beforeunload',e=>{if(!persist&&dirty&&S.cards.length){e.preventDefault();e.returnValue='';}});
 render();
 {const A93=/#a93(?![0-9a-z])/gi;const old=S.acts.filter(a=>!a.sent&&A93.test(a.code)&&((A93.lastIndex=0)||true));

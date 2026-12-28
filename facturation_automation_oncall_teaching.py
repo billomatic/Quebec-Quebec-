@@ -31,6 +31,8 @@ CHECK_BEFORE_SAVING = True
 
 ONCALL_CODES = ['19261', '19262']                      # weekday, weekend
 TEACHING_CODES = ['19700', '19701', '19702', '19703']  # AM/PM residents only, AM/PM with an extern
+# Facturation.net already shows this first character of the trainee number, so it isn't typed again
+ID_PREFIX = {'student': 'E', 'resident': '5'}
 KIND_NAMES = {'oncall': 'ON CALL', 'teaching': 'TEACHING'}
 
 # Set up logging: a NEW log file for every run, in a "logs" folder next to your CSV,
@@ -261,12 +263,20 @@ class FacturationAutomation:
                 text = plain(row['Trainee_Type'] if pd.notna(row['Trainee_Type']) else '')
                 if 'nurse' in text or text in ('snp', 'ips'):
                     trainee = 'snp'
-                elif 'resident' in text or text == 'student':
+                elif 'resident' in text:
                     trainee = 'resident'
+                elif 'student' in text or text in ('extern', 'externe'):
+                    trainee = 'student'
                 else:
-                    problems.append(f"{line}: Trainee_Type must be 'resident' or 'snp'")
+                    problems.append(f"{line}: Trainee_Type must be 'student', 'resident' or 'snp'")
                 if pd.isna(row['Trainee_ID']):
                     problems.append(f"{line}: Trainee_ID is missing")
+                elif pd.notna(trainee):
+                    number = str(row['Trainee_ID']).strip().upper()
+                    if trainee == 'resident' and number.startswith('E'):
+                        problems.append(f"{line}: Trainee_ID {number} starts with E (a student number) but Trainee_Type is resident")
+                    elif number == ID_PREFIX.get(trainee):
+                        problems.append(f"{line}: Trainee_ID {number} is incomplete")
             trainee_types.append(trainee)
         if problems:
             raise Exception("ERROR: Fix these on-call / teaching rows: " + "; ".join(problems))
@@ -827,7 +837,8 @@ class FacturationAutomation:
                                       'Information on a person other than the patient',
                                       'Information about a person other than a patient'], want_list=True)
             wanted = {
-                'resident': ['Student resident', 'Resident'],
+                'student': ['Student'],
+                'resident': ['Resident'],
                 'snp': ['Specialized nurse practitioner', 'Nurse practitioner'],
             }[trainee_type]
             self.choose_from_dropdown('Information on a person other than a patient', person, wanted)
@@ -840,13 +851,24 @@ class FacturationAutomation:
             number = self.find_field('Identification number',
                                      ['Identification number', 'Identification no', 'ID number'], after=person)
             self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'}); arguments[0].focus();", number)
-            number.clear()
-            number.send_keys(trainee_id)
+            time.sleep(1)  # let the page put in its own first character (E or 5)
+
+            def letters_digits(text):
+                return re.sub(r'[^A-Za-z0-9]', '', text or '').upper()
+            prefix = ID_PREFIX.get(trainee_type, '')
+            to_type = letters_digits(trainee_id)
+            if prefix and to_type.startswith(prefix):
+                to_type = to_type[len(prefix):]
+            # Keep a pre-filled E or 5 that sits inside the box; clear anything else
+            if letters_digits(number.get_attribute('value')) != prefix:
+                number.clear()
+            number.send_keys(Keys.END)
+            number.send_keys(to_type)
             time.sleep(0.3)
-            entered = re.sub(r'[^A-Za-z0-9]', '', number.get_attribute('value') or '')
-            if entered.upper() != re.sub(r'[^A-Za-z0-9]', '', trainee_id).upper():
-                raise Exception(f"Identification number field shows '{number.get_attribute('value')}', expected '{trainee_id}'")
-            logging.info(f"Filled Identification number: {trainee_id}")
+            shown = number.get_attribute('value')
+            if letters_digits(shown) not in (to_type, prefix + to_type):
+                raise Exception(f"Identification number field shows '{shown}', expected '{prefix + to_type}'")
+            logging.info(f"Filled Identification number: typed {to_type}" + (f" after the pre-filled {prefix}" if prefix else ""))
         except Exception:
             self.save_field_list()
             raise

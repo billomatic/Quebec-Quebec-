@@ -158,13 +158,13 @@ const EXTRA_COLS=['Trainee_Type','Trainee_ID'];
 const KINDS={oncall:'On call',teach:'Teaching'};
 const ONCALL=[['19261','Weekday'],['19262','Weekend']];
 const TEACH=[['19700','AM','Resident(s) only'],['19702','AM','At least one extern'],['19701','PM','Resident(s) only'],['19703','PM','At least one extern']];
-const TRAINEES={resident:'Student / resident',snp:'Specialized nurse practitioner'};
+const TRAINEES={student:'Student',resident:'Resident',snp:'Specialized nurse practitioner'};
 const TID_RE=/^[A-Za-z0-9-]+$/;
 const isWeekend=s=>{const[y,m,d]=s.split('-').map(Number);return[0,6].includes(new Date(y,m-1,d).getDay());};
 const teachOf=c=>TEACH.find(t=>t[0]===c);
 function codeNote(c){const o=ONCALL.find(x=>x[0]===c),t=teachOf(c);return o?'On call, '+o[1].toLowerCase():t?`Teaching ${t[1]}, ${t[2].toLowerCase()}`:'';}
 const HIN_RE=/^[A-Z]{4}\d{8}$/;
-const APP_VERSION='2026-12-27a';
+const APP_VERSION='2026-12-28a';
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -435,6 +435,7 @@ function openSpecialForm(id,kind){openId=null;const c=id?cardById(id):{kind,loca
   <div><label for="cSec">Sector</label><select id="cSec">${opt(SECTOR_LIST,c.sector)}</select></div></div>
   ${kind==='teach'?`<label for="cTtype">Trainee</label><select id="cTtype"><option value="">Choose…</option>${Object.entries(TRAINEES).map(([k,l])=>`<option value="${k}" ${k===c.ttype?'selected':''}>${esc(l)}</option>`).join('')}</select>
   <label for="cTid">Identification number</label><input id="cTid" value="${esc(c.tid||'')}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  <div class="hint">Type the full number, with the E (student) or 5 (resident). The script leaves that first character out because Facturation.net fills it in.</div>
   <div class="hint">McGill University (affiliated university) is filled in by the script.</div>`:''}
   <button class="btn" data-a="savespecial" data-id="${id||''}" data-kind="${kind}">Save card</button>
   ${id?(c.archived?`<button class="btn sec" data-a="archive" data-id="${id}">Restore card</button><button class="btn danger" data-a="delcard" data-id="${id}">Delete card</button>`
@@ -443,7 +444,8 @@ function openSpecialForm(id,kind){openId=null;const c=id?cardById(id):{kind,loca
 function saveSpecial(id,kind){const v={kind,label:$('#cLabel').value.trim(),locale:+$('#cLoc').value,sector:$('#cSec').value};
   if(kind==='teach'){v.ttype=$('#cTtype').value;v.tid=$('#cTid').value.replace(/\s/g,'');
     if(!v.ttype)return toast('Choose the trainee type');
-    if(!TID_RE.test(v.tid))return toast('Enter the identification number');}
+    if(!TID_RE.test(v.tid))return toast('Enter the identification number');
+    if(v.ttype==='resident'&&/^e/i.test(v.tid))return toast('Numbers starting with E are student numbers. Check the trainee type.');}
   if(S.cards.some(c=>c.id!==id&&!c.archived&&c.kind===kind&&c.locale===v.locale&&String(c.sector)===v.sector&&(c.tid||'')===(v.tid||'')))return toast('This card already exists');
   let c;if(id){c=cardById(id);Object.assign(c,v);
     // correct the trainee on acts not exported yet (locale and sector stay as logged)
